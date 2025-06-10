@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document Search Chatbot</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f4f4f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        .chat-container {
+            width: 600px;
+            background-color: #fff;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .chat-header {
+            background-color: #007BFF;
+            color: white;
+            padding: 15px;
+            text-align: center;
+            font-size: 18px;
+            font-weight: bold;
+            position: relative;
+        }
+        .mic-indicator {
+            display: none;
+            color: red;
+            font-weight: bold;
+            font-size: 14px;
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        .chat-body {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            border-bottom: 1px solid #ddd;
+        }
+        .chat-input {
+            display: flex;
+            align-items: center;
+            padding: 10px;
+            background-color: #f9f9f9;
+        }
+        .chat-input input {
+            flex: 1;
+            padding: 10px;
+            font-size: 14px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            margin-right: 10px;
+        }
+        .chat-input button {
+            padding: 10px 20px;
+            font-size: 14px;
+            background-color: #007BFF;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-left: 5px;
+        }
+        .chat-input button:hover {
+            background-color: #0056b3;
+        }
+        .mic-button {
+            background-color: #28a745;
+            border: none;
+            border-radius: 50%;
+            padding: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            color: white;
+            position: relative;
+        }
+        .mic-button .recording {
+            width: 10px;
+            height: 10px;
+            background-color: red;
+            border-radius: 50%;
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            display: none;
+            animation: blink 1s infinite;
+        }
+        @keyframes blink {
+            0% { opacity: 1; }
+            50% { opacity: 0; }
+            100% { opacity: 1; }
+        }
+        .message {
+            margin-bottom: 15px;
+        }
+        .user-message {
+            text-align: right;
+        }
+        .user-message .text {
+            background-color: #007BFF;
+            color: white;
+            padding: 10px;
+            border-radius: 10px;
+            display: inline-block;
+            max-width: 70%;
+        }
+        .bot-message {
+            text-align: left;
+        }
+        .bot-message .text {
+            background-color: #f1f1f1;
+            color: #333;
+            padding: 10px;
+            border-radius: 10px;
+            display: inline-block;
+            max-width: 70%;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        table th, table td {
+            padding: 10px;
+            border: 1px solid #ddd;
+            text-align: left;
+        }
+        table th {
+            background-color: #007BFF;
+            color: white;
+        }
+        .error {
+            color: red;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">
+            Document Search Chatbot
+            <span class="mic-indicator" id="micIndicator">Listening...</span>
+        </div>
+        <div class="chat-body" id="chatBody">
+            <!-- Chat messages will appear here -->
+        </div>
+        <div class="chat-input">
+            <input type="text" id="query" placeholder="Enter your query" required>
+            <button onclick="sendQuery()">Send</button>
+            <button class="mic-button" onclick="startSpeechRecognition()">
+                🎤
+                <span class="recording" id="recordingIndicator"></span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        async function sendQuery() {
+            const query = document.getElementById("query").value;
+            const chatBody = document.getElementById("chatBody");
+
+            if (!query) {
+                alert("Please enter a query.");
+                return;
+            }
+
+            // Add user's query to the chat
+            chatBody.innerHTML += `
+                <div class="message user-message">
+                    <div class="text">${query}</div>
+                </div>
+            `;
+
+            // Clear the input field
+            document.getElementById("query").value = "";
+
+            // Send the query to the Flask API
+            try {
+                const response = await fetch("http://localhost:8010/search", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({ query }),
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    // Display error message
+                    chatBody.innerHTML += `
+                        <div class="message bot-message">
+                            <div class="text error">${data.error}</div>
+                        </div>
+                    `;
+                } else if (data.matching_files && data.matching_files.length > 0) {
+                    // Display results in a table
+                    let tableRows = "";
+                    data.matching_files.forEach(file => {
+                        tableRows += `
+                            <tr>
+                                <td>${file.file_name}</td>
+                                <td><a href="${file.download_link}" target="_blank">Download</a></td>
+                            </tr>
+                        `;
+                    });
+
+                    chatBody.innerHTML += `
+                        <div class="message bot-message">
+                            <div class="text">Here are the matching files:</div>
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>File Name</th>
+                                        <th>Download Link</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${tableRows}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+                } else {
+                    // No matching files found
+                    chatBody.innerHTML += `
+                        <div class="message bot-message">
+                            <div class="text">No documents found matching your query.</div>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                // Handle network or other errors
+                chatBody.innerHTML += `
+                    <div class="message bot-message">
+                        <div class="text error">An error occurred. Please try again.</div>
+                    </div>
+                `;
+            }
+
+            // Scroll to the bottom of the chat
+            chatBody.scrollTop = chatBody.scrollHeight;
+        }
+
+        function startSpeechRecognition() {
+            // Check if the browser supports the Web Speech API
+            if (!("SpeechRecognition" in window || "webkitSpeechRecognition" in window)) {
+                alert("Your browser does not support speech recognition. Please use Chrome or Edge.");
+                return;
+            }
+
+            const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+            recognition.lang = "en-IN"; // Set language to Indian English
+            recognition.interimResults = false; // Only final results
+            recognition.maxAlternatives = 1; // Return only one result
+
+            // Show listening indicators
+            const micIndicator = document.getElementById("micIndicator");
+            const recordingIndicator = document.getElementById("recordingIndicator");
+            micIndicator.style.display = "inline";
+            recordingIndicator.style.display = "block";
+
+            recognition.start();
+
+            recognition.onresult = function (event) {
+                let speechResult = "";
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    speechResult += event.results[i][0].transcript + " ";
+                }
+
+                // Set the recognized text in the input field
+                document.getElementById("query").value = speechResult.trim();
+
+                // Automatically send the query
+                sendQuery();
+            };
+
+            recognition.onend = function () {
+                // Hide listening indicators
+                micIndicator.style.display = "none";
+                recordingIndicator.style.display = "none";
+            };
+
+            recognition.onerror = function (event) {
+                console.error("Speech recognition error:", event.error);
+                alert("Speech recognition error: " + event.error);
+
+                // Hide listening indicators
+                micIndicator.style.display = "none";
+                recordingIndicator.style.display = "none";
+            };
+        }
+    </script>
+</body>
+</html>
